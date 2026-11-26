@@ -1,0 +1,260 @@
+.app-theme {
+  min-height: 100vh;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.app-theme.light {
+  --text: #17212b;
+  --surface: #ffffff;
+  --border: #c9d1d9;
+  --link: #0759a5;
+  --button-bg: #f3f6f9;
+  --focus: #155eef;
+  color: var(--text);
+  background: #f8fafc;
+}
+
+.app-theme.dark {
+  --text: #f2f4f7;
+  --surface: #222b35;
+  --border: #66717e;
+  --link: #9dcaff;
+  --button-bg: #34404d;
+  --focus: #b2ccff;
+  color: var(--text);
+  background: #18212a;
+}
+
+.app-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem clamp(1rem, 3vw, 2rem);
+  border-bottom: 1px solid var(--border);
+}
+
+.main-nav,
+.button-row,
+.section-heading,
+.pagination {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.main-nav {
+  flex-wrap: wrap;
+}
+
+.main-nav a,
+.page-content a {
+  color: var(--link);
+}
+
+.main-nav a.active {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.selected-count {
+  margin-right: 0.5rem;
+}
+
+.page-content {
+  width: min(100% - 2rem, 74rem);
+  margin: 0 auto;
+  padding: 1.5rem 0 3rem;
+}
+
+.summary-grid,
+.resource-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+}
+
+.summary-card,
+.resource-card,
+.form-panel,
+.status-panel,
+.confirm-dialog {
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 1rem;
+  background: var(--surface);
+}
+
+.summary-value {
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+
+.resource-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+
+.resource-card h3,
+.resource-card p {
+  margin: 0;
+}
+
+.button-link,
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  padding: 0.45rem 0.8rem;
+  background: var(--button-bg);
+  color: var(--text);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.filter-form,
+.stacked-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  align-items: end;
+  gap: 1rem;
+  margin: 1rem 0;
+}
+
+.stacked-form {
+  grid-template-columns: 1fr;
+  max-width: 42rem;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.form-field input,
+.form-field select,
+.form-field textarea {
+  width: 100%;
+  min-height: 2.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  padding: 0.5rem;
+  color: var(--text);
+  background: var(--surface);
+  font: inherit;
+}
+
+.form-field textarea {
+  min-height: 5rem;
+  resize: vertical;
+}
+
+.form-field [aria-invalid='true'] {
+  border-color: #b42318;
+}
+
+.field-error {
+  color: #b42318;
+  font-size: 0.9rem;
+}
+
+.status-panel {
+  margin: 1rem 0;
+}
+
+.status-panel--error {
+  border-color: #b42318;
+}
+
+.status-panel--empty {
+  border-style: dashed;
+}
+
+.status-panel p {
+  margin: 0 0 0.5rem;
+}
+
+.pagination,
+.section-heading {
+  justify-content: space-between;
+  margin: 1rem 0;
+}
+
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.7rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.status-text {
+  font-weight: 600;
+}
+
+.status-text--active {
+  color: #176b3a;
+}
+
+.status-text--cancelled {
+  color: #8d2923;
+}
+
+.confirm-dialog {
+  margin-top: 1rem;
+  border-color: #b7791f;
+}
+
+.not-found {
+  text-align: center;
+  padding: 3rem 1rem;
+}
+
+@media (max-width: 600px) {
+  .app-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .page-content {
+    width: min(100% - 1.25rem, 74rem);
+  }
+
+  .section-heading,
+  .pagination {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

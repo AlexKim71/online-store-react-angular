@@ -1,0 +1,22 @@
+<header class="app-header">
+  <a class="brand" routerLink="/">Магазин · Angular</a>
+  <nav aria-label="Головна навігація">
+    <a routerLink="/" [routerLinkActiveOptions]="{ exact: true }" routerLinkActive="active">Дашборд</a>
+    <a routerLink="/catalog" routerLinkActive="active">Каталог</a>
+    <a routerLink="/requests" routerLinkActive="active">Заявки</a>
+    @if (demoRole.isEditor()) {
+      <a routerLink="/admin" routerLinkActive="active">Адміністрування</a>
+    }
+  </nav>
+  <div class="header-actions">
+    <span>Обрано: {{ selection.selectedCount() }}</span>
+    <span>Демо-роль: {{ demoRole.roleName() }}</span>
+    <button type="button" (click)="demoRole.toggleRole()" [attr.aria-pressed]="demoRole.isEditor()">
+      Перемкнути роль
+    </button>
+  </div>
+</header>
+
+<main class="page-content">
+  <router-outlet />
+</main>
