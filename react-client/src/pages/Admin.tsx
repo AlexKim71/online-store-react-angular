@@ -1,81 +1,99 @@
+import { useState } from 'react';
+import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
+import { selectIsEditor } from '../features/auth/demoRoleSlice';
 import { useArchiveResourceMutation, useGetResourcesQuery } from '../shared/api/apiSlice';
 import { getApiErrorInfo } from '../shared/api/errors';
+import { AccessDeniedPage } from './AccessDeniedPage';
 import { StatusPanel } from '../shared/ui/StatusPanel';
 
 export function Admin() {
-  const { data, isLoading, isError, refetch } = useGetResourcesQuery('includeInactive=true&pageSize=100');
-  const [archiveResource, { isLoading: isArchiving, error: archiveError }] = useArchiveResourceMutation();
-  const archiveErrorInfo = getApiErrorInfo(archiveError);
+  const isEditor = useSelector(selectIsEditor);
+  const { currentData, isLoading, isError, refetch } =
+    useGetResourcesQuery('includeInactive=true&pageSize=100');
+  const [archiveResource, { isLoading: isArchiving }] =
+    useArchiveResourceMutation();
+  const [actionError, setActionError] = useState<string | null>(null);
 
+  if (!isEditor) return <AccessDeniedPage />;
   if (isLoading) return <StatusPanel kind="loading">Завантаження товарів…</StatusPanel>;
   if (isError) {
     return (
-      <StatusPanel kind="error" action={<button onClick={() => refetch()}>Спробувати ще раз</button>}>
+      <StatusPanel
+        kind="error"
+        action={<button type="button" onClick={() => refetch()}>Спробувати ще раз</button>}
+      >
         Не вдалося завантажити товари.
       </StatusPanel>
     );
   }
 
-  const handleArchive = async (id: string) => {
-    if (!window.confirm('Архівувати цей товар?')) return;
+  async function handleArchive(id: string) {
+    if (!window.confirm('Заархівувати цей товар?')) return;
+    setActionError(null);
     try {
       await archiveResource(id).unwrap();
-    } catch {
-      // The mutation error is rendered below; keep the list and form state intact.
+    } catch (error) {
+      setActionError(getApiErrorInfo(error).message);
     }
-  };
+  }
+
+  const resources = currentData?.items ?? [];
 
   return (
-    <section>
+    <section className="admin-page">
       <div className="section-heading">
-        <h2>Управління товарами</h2>
-        <Link className="button-link" to="/admin/create">+ Створити товар</Link>
+        <div>
+          <p className="eyebrow">Панель редактора</p>
+          <h1>Керування товарами</h1>
+        </div>
+        <Link className="button-link button-link--primary" to="/admin/create">
+          Створити товар
+        </Link>
       </div>
-      {archiveError && (
-        <StatusPanel kind="error">
-          Не вдалося архівувати товар: {archiveErrorInfo.message}
-        </StatusPanel>
+      {actionError && <StatusPanel kind="error">{actionError}</StatusPanel>}
+      {resources.length === 0 ? (
+        <StatusPanel kind="empty">Товарів поки немає.</StatusPanel>
+      ) : (
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Назва</th>
+                <th scope="col">Артикул</th>
+                <th scope="col">Ціна</th>
+                <th scope="col">Залишок</th>
+                <th scope="col">Стан</th>
+                <th scope="col">Дії</th>
+              </tr>
+            </thead>
+            <tbody>
+              {resources.map((resource) => (
+                <tr key={resource.id}>
+                  <td>{resource.title}</td>
+                  <td>{resource.details.sku}</td>
+                  <td>{(resource.priceMinor / 100).toFixed(2)} грн</td>
+                  <td>{resource.available}</td>
+                  <td>{resource.isActive ? 'Активний' : 'Заархівований'}</td>
+                  <td className="table-actions">
+                    <Link to={`/admin/edit/${resource.id}`}>Редагувати</Link>
+                    <Link to={`/catalog/${resource.id}`}>Переглянути</Link>
+                    {resource.isActive && (
+                      <button
+                        type="button"
+                        onClick={() => void handleArchive(resource.id)}
+                        disabled={isArchiving}
+                      >
+                        {isArchiving ? 'Архівація…' : 'Архівувати'}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
-      {!data?.items.length && <StatusPanel kind="empty">Товарів поки немає.</StatusPanel>}
-      <div className="table-scroll">
-      <table>
-        <thead>
-          <tr style={{ borderBottom: '2px solid gray', textAlign: 'left' }}>
-            <th>Назва</th>
-            <th>SKU</th>
-            <th>Ціна</th>
-            <th>Залишок</th>
-            <th>Статус</th>
-            <th>Дії</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data?.items.map(r => (
-            <tr key={r.id} style={{ borderBottom: '1px solid lightgray' }}>
-              <td>{r.title}</td>
-              <td>{r.details.sku}</td>
-              <td>{(r.priceMinor / 100).toFixed(2)} грн</td>
-              <td>{r.available}</td>
-              <td>{r.isActive ? 'Активний' : 'Архівований'}</td>
-              <td>
-                <Link to={`/admin/edit/${r.id}`}>Редагувати</Link>
-                {' · '}
-                <Link to={`/catalog/${r.id}`}>Деталі</Link>
-                {r.isActive && (
-                  <>
-                    {' · '}
-                    <button type="button" onClick={() => void handleArchive(r.id)} disabled={isArchiving}>
-                      {isArchiving ? 'Архівація…' : 'Архівувати'}
-                    </button>
-                  </>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      </div>
     </section>
   );
 }

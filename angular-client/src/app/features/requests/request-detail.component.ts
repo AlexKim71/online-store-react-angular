@@ -14,6 +14,7 @@ interface RequestDetailState {
   loading: boolean;
   request?: StoreRequest;
   resource?: Resource;
+  resourceError?: ApiErrorInfo;
   error?: ApiErrorInfo;
 }
 
@@ -25,7 +26,10 @@ interface RequestDetailState {
     @if (state().loading) {
       <p role="status">Завантаження…</p>
     } @else if (state().error) {
-      <section class="error-panel" role="alert"><p>{{ state().error?.message }}</p></section>
+      <section class="error-panel" role="alert">
+        <p>{{ state().error?.message }}</p>
+        <button type="button" (click)="reload()">Спробувати ще раз</button>
+      </section>
     } @else if (state().request; as request) {
       <section class="panel">
         <p><strong>ID:</strong> {{ request.id }}</p>
@@ -34,7 +38,14 @@ interface RequestDetailState {
           @if (state().resource; as resource) {
             <a [routerLink]="['/catalog', resource.id]">{{ resource.title }}</a>
           } @else {
-            {{ request.resourceId }}
+            @if (state().resourceError; as resourceError) {
+              <span class="error-text" role="alert">
+                {{ resourceError.message }}
+                <button type="button" (click)="reload()">Повторити завантаження товару</button>
+              </span>
+            } @else {
+              {{ request.resourceId }}
+            }
           }
         </p>
         <p><strong>Кількість:</strong> {{ request.quantity }} одиниць</p>
@@ -65,7 +76,9 @@ export class RequestDetailComponent {
           switchMap((request) =>
             this.api.getResource(request.resourceId).pipe(
               map((resource) => ({ loading: false, request, resource })),
-              catchError(() => of({ loading: false, request })),
+              catchError((error: unknown) =>
+                of({ loading: false, request, resourceError: getApiErrorInfo(error) }),
+              ),
             ),
           ),
           catchError((error: unknown) => of({ loading: false, error: getApiErrorInfo(error) })),
@@ -75,4 +88,8 @@ export class RequestDetailComponent {
     ),
     { initialValue: { loading: true } },
   );
+
+  protected reload() {
+    this.resourceState.invalidate();
+  }
 }

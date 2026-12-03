@@ -20,12 +20,20 @@ describe('R-T01: Рендеринг каталогу', () => {
     vi.mocked(apiSlice.useGetResourcesQuery).mockReset();
     vi.mocked(apiSlice.useGetCategoriesQuery).mockReturnValue({
       data: { items: [{ id: 'cat-01', name: 'Побут' }] },
+      currentData: { items: [{ id: 'cat-01', name: 'Побут' }] },
     } as any);
   });
 
   it('відображає картки товарів при успішному завантаженні', () => {
     vi.mocked(apiSlice.useGetResourcesQuery).mockReturnValue({
       data: {
+        items: [{
+          id: 'res-1', title: 'Тестовий товар', details: { sku: 'SKU-123', brand: 'TestBrand' },
+          priceMinor: 15000, available: 10, categoryId: 'cat-1', description: '', isActive: true, version: 1, tags: []
+        }],
+        total: 1
+      },
+      currentData: {
         items: [{
           id: 'res-1', title: 'Тестовий товар', details: { sku: 'SKU-123', brand: 'TestBrand' },
           priceMinor: 15000, available: 10, categoryId: 'cat-1', description: '', isActive: true, version: 1, tags: []
@@ -78,5 +86,56 @@ describe('R-T01: Рендеринг каталогу', () => {
       expect(latestQuery).toContain('page=1');
       expect(latestQuery).toContain('sort=priceAsc');
     });
+  });
+
+  it('does not render a previous query result while the current query is still loading', () => {
+    vi.mocked(apiSlice.useGetResourcesQuery).mockReturnValue({
+      data: {
+        items: [{
+          id: 'res-old', title: 'Застарілий результат', details: { sku: 'OLD', brand: 'Old' },
+          priceMinor: 100, available: 1, categoryId: 'cat-01', description: '', isActive: true, version: 1, tags: []
+        }],
+        total: 1,
+      },
+      currentData: undefined,
+      isLoading: false,
+      isFetching: true,
+      isError: false,
+    } as any);
+
+    render(
+      <Provider store={store}>
+        <MemoryRouter>
+          <Catalog />
+        </MemoryRouter>
+      </Provider>,
+    );
+
+    expect(screen.getByText('Оновлення результатів…')).toBeInTheDocument();
+    expect(screen.queryByText('Застарілий результат')).not.toBeInTheDocument();
+  });
+
+  it('offers retry after an HTTP 500 response', () => {
+    const refetch = vi.fn();
+    vi.mocked(apiSlice.useGetResourcesQuery).mockReturnValue({
+      currentData: undefined,
+      isLoading: false,
+      isFetching: false,
+      isError: true,
+      error: { status: 500, data: { error: { code: 'DEMO_FAILURE' } } },
+      refetch,
+    } as any);
+
+    render(
+      <Provider store={store}>
+        <MemoryRouter>
+          <Catalog />
+        </MemoryRouter>
+      </Provider>,
+    );
+
+    expect(screen.getByText('Помилка завантаження каталогу: HTTP 500')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }));
+    expect(refetch).toHaveBeenCalledOnce();
   });
 });

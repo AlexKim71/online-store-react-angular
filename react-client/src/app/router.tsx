@@ -1,4 +1,5 @@
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, Outlet } from 'react-router-dom';
+import { AdminAccessGuard } from '../features/auth/AdminAccessGuard';
 import { Layout } from '../shared/ui/Layout';
 import { NotFound } from '../pages/NotFound';
 
@@ -32,8 +33,13 @@ export const router = createBrowserRouter([
         path: 'requests/:id',
         lazy: async () => ({ Component: (await import('../pages/RequestDetail')).RequestDetail }),
       },
-      { 
-        path: 'admin', 
+      {
+        path: 'admin',
+        element: (
+          <AdminAccessGuard>
+            <Outlet />
+          </AdminAccessGuard>
+        ),
         children: [
           {
             index: true,
@@ -47,7 +53,7 @@ export const router = createBrowserRouter([
             path: 'edit/:id',
             lazy: async () => ({ Component: (await import('../pages/AdminEdit')).AdminEdit }),
           },
-        ]
+        ],
       },
       { path: '*', element: <NotFound /> },
     ],

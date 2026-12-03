@@ -8,7 +8,11 @@ import { StatusPanel } from '../shared/ui/StatusPanel';
 export function Dashboard() {
   useDocumentTitle('Дашборд - Онлайн магазин');
   const { data, isLoading, isError, refetch } = useGetSummaryQuery();
-  const { data: resources } = useGetResourcesQuery('includeInactive=true&pageSize=100');
+  const {
+    currentData: resources,
+    isError: isResourcesError,
+    refetch: refetchResources,
+  } = useGetResourcesQuery('includeInactive=true&pageSize=100');
   const selectedIds = useAppSelector(selectSelectedResourceIds);
   const dispatch = useAppDispatch();
 
@@ -41,6 +45,14 @@ export function Dashboard() {
       </div>
       <h3>Обрані товари ({selectedIds.length})</h3>
       {selectedIds.length === 0 && <p>Додайте товари до обраного з каталогу.</p>}
+      {isResourcesError && (
+        <StatusPanel
+          kind="error"
+          action={<button type="button" onClick={() => refetchResources()}>Спробувати ще раз</button>}
+        >
+          Не вдалося оновити список обраних товарів.
+        </StatusPanel>
+      )}
       <div className="resource-grid">
         {selectedResources.map((resource) => (
           <ResourceCard

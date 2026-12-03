@@ -21,6 +21,17 @@ export interface Resource {
   details: ResourceDetails;
 }
 
+export interface CreateResourceInput {
+  categoryId: string;
+  title: string;
+  priceMinor: number;
+  available: number;
+  details: ResourceDetails;
+  description?: string;
+  isActive?: boolean;
+  tags?: string[];
+}
+
 export interface Request {
   id: string;
   resourceId: string;

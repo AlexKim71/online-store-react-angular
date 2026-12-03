@@ -1,11 +1,13 @@
 import { configureStore } from '@reduxjs/toolkit';
-import { apiSlice } from '../shared/api/apiSlice';
+import { demoRoleReducer } from '../features/auth/demoRoleSlice';
 import selectionReducer from '../features/catalog/selectionSlice';
+import { apiSlice } from '../shared/api/apiSlice';
 
 export const store = configureStore({
   reducer: {
-    [apiSlice.reducerPath]: apiSlice.reducer,
     selection: selectionReducer,
+    demoRole: demoRoleReducer,
+    [apiSlice.reducerPath]: apiSlice.reducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware().concat(apiSlice.middleware),

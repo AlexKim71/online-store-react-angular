@@ -1,9 +1,15 @@
-import { useEffect, useReducer } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useCreateRequestMutation, useGetResourceByIdQuery } from '../../shared/api/apiSlice';
 import { getApiErrorInfo } from '../../shared/api/errors';
 import { FieldError } from '../../shared/ui/FieldError';
 import { StatusPanel } from '../../shared/ui/StatusPanel';
+
+type IntentPayload = {
+  resourceId: string;
+  quantity: number;
+  customerCode: string;
+};
 
 type WizardState = {
   step: 'input' | 'confirm' | 'success';
@@ -11,6 +17,7 @@ type WizardState = {
   quantity: number;
   customerCode: string;
   idempotencyKey: string;
+  intentFingerprint: string;
 };
 
 type Action =
@@ -21,22 +28,53 @@ type Action =
   | { type: 'SUBMIT_SUCCESS' }
   | { type: 'RESET'; resourceId: string };
 
+function buildIntentFingerprint(payload: IntentPayload): string {
+  return JSON.stringify({
+    resourceId: payload.resourceId,
+    quantity: payload.quantity,
+    customerCode: payload.customerCode.trim(),
+  });
+}
+
 function createInitialState(resourceId: string): WizardState {
+  const quantity = 1;
+  const customerCode = 'DEMO-001';
   return {
     step: 'input',
     resourceId,
-    quantity: 1,
-    customerCode: 'DEMO-001',
+    quantity,
+    customerCode,
     idempotencyKey: crypto.randomUUID(),
+    intentFingerprint: buildIntentFingerprint({ resourceId, quantity, customerCode }),
+  };
+}
+
+function withIntentKey(
+  state: WizardState,
+  nextValues: { resourceId?: string; quantity?: number; customerCode?: string },
+): WizardState {
+  const resourceId = nextValues.resourceId ?? state.resourceId;
+  const quantity = nextValues.quantity ?? state.quantity;
+  const customerCode = nextValues.customerCode ?? state.customerCode;
+  const nextFingerprint = buildIntentFingerprint({ resourceId, quantity, customerCode });
+  const intentChanged = nextFingerprint !== state.intentFingerprint;
+
+  return {
+    ...state,
+    resourceId,
+    quantity,
+    customerCode,
+    intentFingerprint: nextFingerprint,
+    idempotencyKey: intentChanged ? crypto.randomUUID() : state.idempotencyKey,
   };
 }
 
 function wizardReducer(state: WizardState, action: Action): WizardState {
   switch (action.type) {
     case 'SET_QUANTITY':
-      return { ...state, quantity: action.payload };
+      return withIntentKey(state, { quantity: action.payload });
     case 'SET_CUSTOMER_CODE':
-      return { ...state, customerCode: action.payload };
+      return withIntentKey(state, { customerCode: action.payload });
     case 'NEXT_STEP':
       return { ...state, step: 'confirm' };
     case 'PREV_STEP':
@@ -52,12 +90,14 @@ export function RequestWizard() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [state, dispatch] = useReducer(wizardReducer, id || '', createInitialState);
-  const { data: resource, isLoading, isError, refetch } = useGetResourceByIdQuery(id || '', { skip: !id });
+  const [errorFingerprint, setErrorFingerprint] = useState<string | null>(null);
+  const { currentData: resource, isLoading, isError, refetch } =
+    useGetResourceByIdQuery(id || '', { skip: !id });
   const [createRequest, { isLoading: isCreating, error: createError }] = useCreateRequestMutation();
-  const createErrorInfo = getApiErrorInfo(createError);
 
   useEffect(() => {
     dispatch({ type: 'RESET', resourceId: id || '' });
+    setErrorFingerprint(null);
   }, [id]);
 
   if (isLoading) return <StatusPanel kind="loading">Завантаження даних товару…</StatusPanel>;
@@ -70,6 +110,10 @@ export function RequestWizard() {
   }
   if (!resource) return <StatusPanel kind="empty">Товар не знайдено.</StatusPanel>;
 
+  const visibleCreateError =
+    createError && errorFingerprint === state.intentFingerprint ? createError : undefined;
+  const createErrorInfo = getApiErrorInfo(visibleCreateError);
+
   const isQuantityValid =
     Number.isSafeInteger(state.quantity) &&
     state.quantity > 0 &&
@@ -80,6 +124,8 @@ export function RequestWizard() {
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
+    const submittedFingerprint = state.intentFingerprint;
+    setErrorFingerprint(submittedFingerprint);
     try {
       await createRequest({
         resourceId: resource.id,
@@ -89,7 +135,7 @@ export function RequestWizard() {
       }).unwrap();
       dispatch({ type: 'SUBMIT_SUCCESS' });
     } catch {
-      // Keep the same key and payload so a retry remains the same intent.
+      // Keep the same key and payload so a retry of an unchanged intent reuses the key.
     }
   };
 
@@ -171,7 +217,7 @@ export function RequestWizard() {
               Доступність змінилася. Поверніться до введення та перевірте кількість.
             </StatusPanel>
           )}
-          {createError && (
+          {visibleCreateError && (
             <StatusPanel kind="error">
               {createErrorInfo.message}
               {createErrorInfo.fields.quantity && ` Кількість: ${createErrorInfo.fields.quantity}`}

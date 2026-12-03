@@ -22,7 +22,7 @@ describe('R-T03: Майстер заявки', () => {
 
   it('генерує Idempotency-Key та блокує кнопку при перевищенні залишку', () => {
     vi.mocked(apiSlice.useGetResourceByIdQuery).mockReturnValue({
-      data: {
+      currentData: {
         id: 'res-1', title: 'Тестовий', available: 2, priceMinor: 10000,
         categoryId: 'c1', description: '', isActive: true, version: 1, tags: [],
         details: { sku: 'SKU', brand: 'B' }
@@ -47,7 +47,7 @@ describe('R-T03: Майстер заявки', () => {
 
   it('reuses the same idempotency key after an uncertain request failure', async () => {
     vi.mocked(apiSlice.useGetResourceByIdQuery).mockReturnValue({
-      data: {
+      currentData: {
         id: 'res-1', title: 'Тестовий', available: 2, priceMinor: 10000,
         categoryId: 'c1', description: '', isActive: true, version: 1, tags: [],
         details: { sku: 'SKU', brand: 'B' },
@@ -85,5 +85,48 @@ describe('R-T03: Майстер заявки', () => {
     expect(firstIntent.idempotencyKey).toBe(secondIntent.idempotencyKey);
     expect(firstIntent.quantity).toBe(secondIntent.quantity);
     expect(screen.queryByText('Заявку успішно створено')).not.toBeInTheDocument();
+  });
+
+  it('creates a new idempotency key after the request intent changes', async () => {
+    vi.mocked(apiSlice.useGetResourceByIdQuery).mockReturnValue({
+      currentData: {
+        id: 'res-1', title: 'Тестовий', available: 3, priceMinor: 10000,
+        categoryId: 'c1', description: '', isActive: true, version: 1, tags: [],
+        details: { sku: 'SKU', brand: 'B' },
+      },
+      isLoading: false,
+      isError: false,
+    } as any);
+    const trigger = vi.fn().mockImplementation(() => ({
+      unwrap: () => Promise.reject(new Error('connection lost')),
+    }));
+    vi.mocked(apiSlice.useCreateRequestMutation).mockReturnValue([
+      trigger,
+      { isLoading: false },
+    ] as any);
+
+    render(
+      <Provider store={store}>
+        <MemoryRouter initialEntries={['/request/new/res-1']}>
+          <Routes>
+            <Route path="/request/new/:id" element={<RequestWizard />} />
+          </Routes>
+        </MemoryRouter>
+      </Provider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Далі: підтвердження' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Підтвердити заявку' }));
+    await waitFor(() => expect(trigger).toHaveBeenCalledTimes(1));
+    const firstKey = trigger.mock.calls[0][0].idempotencyKey;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    fireEvent.change(screen.getByLabelText('Кількість (одиниць)'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Далі: підтвердження' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Підтвердити заявку' }));
+    await waitFor(() => expect(trigger).toHaveBeenCalledTimes(2));
+
+    expect(trigger.mock.calls[1][0].idempotencyKey).not.toBe(firstKey);
+    expect(trigger.mock.calls[1][0].quantity).toBe(2);
   });
 });

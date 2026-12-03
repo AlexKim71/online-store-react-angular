@@ -9,7 +9,8 @@ export function ResourceDetail() {
   const { id } = useParams<{ id: string }>();
   const dispatch = useAppDispatch();
   const selectedIds = useAppSelector((state) => state.selection.ids);
-  const { data, isLoading, isError, refetch } = useGetResourceByIdQuery(id || '', { skip: !id });
+  const { currentData: data, isLoading, isError, refetch } =
+    useGetResourceByIdQuery(id || '', { skip: !id });
   useDocumentTitle(data?.title || 'Деталі товару');
 
   if (isLoading) return <StatusPanel kind="loading">Завантаження товару…</StatusPanel>;

@@ -15,7 +15,6 @@ export const routes: Routes = [
   },
   {
     path: 'catalog/:id',
-    resolve: { resourceResult: resourceResolver },
     loadComponent: () => import('./features/resources/resource-detail.component').then((module) => module.ResourceDetailComponent),
   },
   {
@@ -42,6 +41,7 @@ export const routes: Routes = [
       {
         path: 'create',
         canActivate: [demoEditorGuard],
+        canDeactivate: [pendingChangesGuard],
         resolve: { editorData: categoriesResolver },
         loadComponent: () => import('./features/admin/resource-editor.component').then((module) => module.ResourceEditorComponent),
       },

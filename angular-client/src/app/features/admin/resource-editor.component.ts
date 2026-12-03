@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, HostListener, computed, inject, signal } from '@angular/core';
 import {
   AbstractControl,
   FormArray,
@@ -27,12 +27,25 @@ import { integerValidator, tagsValidator, trimmedLengthValidator } from './resou
   template: `
     <h1>{{ currentResource() ? 'Редагування товару' : 'Створення товару' }}</h1>
     @if (categoriesError(); as error) {
-      <section class="error-panel" role="alert"><p>Категорії недоступні: {{ error.message }}</p></section>
+      <section class="error-panel" role="alert">
+        <p>Категорії недоступні: {{ error.message }}</p>
+        <button type="button" (click)="reloadCategories()" [disabled]="loadingCategories()">
+          {{ loadingCategories() ? 'Завантаження…' : 'Повторити завантаження категорій' }}
+        </button>
+      </section>
+    }
+    @if (resourceLoadError(); as error) {
+      <section class="error-panel" role="alert">
+        <p>Не вдалося завантажити товар: {{ error.message }}</p>
+        <button type="button" (click)="reloadResource()" [disabled]="loadingResource()">
+          {{ loadingResource() ? 'Завантаження…' : 'Повторити завантаження товару' }}
+        </button>
+      </section>
     }
     @if (serverError(); as error) {
       <section class="error-panel" role="alert">
         <p>{{ error.message }}</p>
-        @if (error.code === 'VERSION_CONFLICT') {
+        @if (error.code === 'VERSION_CONFLICT' || latestLoadError()) {
           <button type="button" [disabled]="loadingLatest()" (click)="reloadLatest()">
             {{ loadingLatest() ? 'Завантаження…' : 'Завантажити актуальну версію' }}
           </button>
@@ -112,7 +125,7 @@ import { integerValidator, tagsValidator, trimmedLengthValidator } from './resou
         }
       </fieldset>
 
-      <button type="submit" [disabled]="form.pending || saving() || categoriesError() !== null">
+      <button type="submit" [disabled]="form.pending || saving() || categoriesError() !== null || resourceLoadError() !== null || loadingResource()">
         {{ saving() ? 'Збереження…' : 'Зберегти товар' }}
       </button>
     </form>
@@ -126,9 +139,13 @@ export class ResourceEditorComponent {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly categories = signal<Category[]>([]);
   protected readonly categoriesError = signal<ApiErrorInfo | null>(null);
+  protected readonly loadingCategories = signal(false);
   protected readonly currentResource = signal<Resource | null>(null);
+  protected readonly resourceLoadError = signal<ApiErrorInfo | null>(null);
+  protected readonly loadingResource = signal(false);
   protected readonly latestResource = signal<Resource | null>(null);
   protected readonly loadingLatest = signal(false);
+  protected readonly latestLoadError = signal(false);
   protected readonly saving = signal(false);
   protected readonly submitted = signal(false);
   protected readonly serverError = signal<ApiErrorInfo | null>(null);
@@ -161,12 +178,52 @@ export class ResourceEditorComponent {
       this.currentResource.set(resourceResult.resource);
       this.patchResource(resourceResult.resource);
     } else if (resourceResult && 'error' in resourceResult) {
-      this.serverError.set(resourceResult.error);
+      this.resourceLoadError.set(resourceResult.error);
     }
   }
 
   canLeave(): boolean {
     return !this.form.dirty;
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  protected warnBeforeUnload(event: BeforeUnloadEvent) {
+    if (this.canLeave()) return;
+    event.preventDefault();
+    event.returnValue = '';
+  }
+
+  protected reloadCategories() {
+    this.loadingCategories.set(true);
+    this.api.getCategories().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: ({ items }) => {
+        this.categories.set(items);
+        this.categoriesError.set(null);
+        this.loadingCategories.set(false);
+      },
+      error: (error: unknown) => {
+        this.categoriesError.set(getApiErrorInfo(error));
+        this.loadingCategories.set(false);
+      },
+    });
+  }
+
+  protected reloadResource() {
+    const id = this.route.snapshot.paramMap.get('id');
+    if (!id) return;
+    this.loadingResource.set(true);
+    this.api.getResource(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (resource) => {
+        this.currentResource.set(resource);
+        this.resourceLoadError.set(null);
+        this.patchResource(resource);
+        this.loadingResource.set(false);
+      },
+      error: (error: unknown) => {
+        this.resourceLoadError.set(getApiErrorInfo(error));
+        this.loadingResource.set(false);
+      },
+    });
   }
 
   protected showError(control: AbstractControl): boolean {
@@ -189,6 +246,7 @@ export class ResourceEditorComponent {
   }
 
   protected save() {
+    if (this.route.snapshot.paramMap.has('id') && !this.currentResource()) return;
     this.submitted.set(true);
     this.form.markAllAsTouched();
     this.tags.markAsTouched();
@@ -240,16 +298,19 @@ export class ResourceEditorComponent {
     const current = this.currentResource();
     if (!current) return;
     this.loadingLatest.set(true);
+    this.latestLoadError.set(false);
     this.api.getResource(current.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (latest) => {
         this.currentResource.set(latest);
         this.latestResource.set(latest);
         this.serverError.set(null);
         this.serverFieldErrors.set({});
+        this.latestLoadError.set(false);
         this.loadingLatest.set(false);
       },
       error: (error: unknown) => {
         this.serverError.set(getApiErrorInfo(error));
+        this.latestLoadError.set(true);
         this.loadingLatest.set(false);
       },
     });

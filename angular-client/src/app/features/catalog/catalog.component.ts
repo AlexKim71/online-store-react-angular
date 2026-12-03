@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, ParamMap, Router } from '@angular/router';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
@@ -39,7 +39,7 @@ interface CatalogState {
         Категорія
         <select formControlName="categoryId">
           <option value="">Усі категорії</option>
-          @for (category of categories; track category.id) {
+          @for (category of categories(); track category.id) {
             <option [value]="category.id">{{ category.name }}</option>
           }
         </select>
@@ -74,10 +74,12 @@ interface CatalogState {
       }
     </form>
 
-    @if (categoriesError) {
+    @if (categoriesError(); as error) {
       <section class="error-panel" role="alert">
-        <p>Не вдалося завантажити категорії: {{ categoriesError.message }}</p>
-        <button type="button" (click)="reload()">Повторити</button>
+        <p>Не вдалося завантажити категорії: {{ error.message }}</p>
+        <button type="button" (click)="reloadCategories()" [disabled]="categoriesLoading()">
+          {{ categoriesLoading() ? 'Завантаження…' : 'Повторити' }}
+        </button>
       </section>
     }
 
@@ -118,7 +120,11 @@ export class CatalogComponent {
   private readonly api = inject(ApiService);
   private readonly resourceState = inject(ResourceStateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly resourceVersion = toObservable(this.resourceState.version);
   protected readonly selection = inject(SelectionService);
+  protected readonly categories = signal<Category[]>([]);
+  protected readonly categoriesError = signal<ApiErrorInfo | null>(null);
+  protected readonly categoriesLoading = signal(false);
   protected readonly filters = this.fb.group({
     q: ['', [Validators.maxLength(120)]],
     categoryId: [''],
@@ -136,7 +142,7 @@ export class CatalogComponent {
   protected readonly state = toSignal<CatalogState, CatalogState>(
     this.routeParams.pipe(
       switchMap((params) =>
-        combineLatest([of(params), toObservable(this.resourceState.version)]).pipe(
+        combineLatest([of(params), this.resourceVersion]).pipe(
           switchMap(([currentParams]) => this.load(currentParams)),
         ),
       ),
@@ -144,14 +150,19 @@ export class CatalogComponent {
     { initialValue: { loading: true } },
   );
 
-  protected readonly categories: Category[] = this.readCategories();
-  protected readonly categoriesError = this.readCategoriesError();
   protected get page(): number {
     const value = Number(this.route.snapshot.queryParamMap.get('page') || 1);
     return Number.isSafeInteger(value) && value > 0 ? value : 1;
   }
 
   constructor() {
+    const categoriesResult = this.route.snapshot.data['categoriesResult'] as CategoriesResolution | undefined;
+    if (categoriesResult && 'categories' in categoriesResult) {
+      this.categories.set(categoriesResult.categories);
+    } else if (categoriesResult && 'error' in categoriesResult) {
+      this.categoriesError.set(categoriesResult.error);
+    }
+
     this.filters.valueChanges.pipe(
       debounceTime(300),
       distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
@@ -210,6 +221,21 @@ export class CatalogComponent {
     this.resourceState.invalidate();
   }
 
+  protected reloadCategories() {
+    this.categoriesLoading.set(true);
+    this.api.getCategories().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: ({ items }) => {
+        this.categories.set(items);
+        this.categoriesError.set(null);
+        this.categoriesLoading.set(false);
+      },
+      error: (error: unknown) => {
+        this.categoriesError.set(getApiErrorInfo(error));
+        this.categoriesLoading.set(false);
+      },
+    });
+  }
+
   private load(params: ParamMap): Observable<CatalogState> {
     const filters = filtersFromParams(params);
     return this.api.getResources({ ...filters, pageSize: 8 }).pipe(
@@ -232,15 +258,6 @@ export class CatalogComponent {
     }, { emitEvent: false });
   }
 
-  private readCategories(): Category[] {
-    const result = this.route.snapshot.data['categoriesResult'] as CategoriesResolution | undefined;
-    return result && 'categories' in result ? result.categories : [];
-  }
-
-  private readCategoriesError(): ApiErrorInfo | undefined {
-    const result = this.route.snapshot.data['categoriesResult'] as CategoriesResolution | undefined;
-    return result && 'error' in result ? result.error : undefined;
-  }
 }
 
 function filtersFromParams(params: ParamMap): ResourceFilters {

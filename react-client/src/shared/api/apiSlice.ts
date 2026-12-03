@@ -1,10 +1,43 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
-import type { Category, Resource, Request, Summary } from './types';
+import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolkit/query';
+import type { DemoRole } from '../../features/auth/demoRoleSlice';
+import type { Category, CreateResourceInput, Resource, Request, Summary } from './types';
 import { API_BASE_URL } from './config';
+
+const DEMO_MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+function isDemoMutation(args: string | FetchArgs): boolean {
+  if (typeof args === 'string') return false;
+  const method = (args.method ?? 'GET').toUpperCase();
+  return DEMO_MUTATION_METHODS.has(method);
+}
+
+const rawBaseQuery = fetchBaseQuery({ baseUrl: API_BASE_URL });
+
+const demoRoleBaseQuery: BaseQueryFn<
+  string | FetchArgs,
+  unknown,
+  FetchBaseQueryError
+> = async (args, api, extraOptions) => {
+  const state = api.getState() as { demoRole?: { role?: DemoRole } };
+  const role = state.demoRole?.role ?? 'viewer';
+  if (isDemoMutation(args)) {
+    const request = { ...(typeof args === 'string' ? { url: args } : args) };
+    const headers = new Headers(request.headers as HeadersInit);
+    headers.delete('X-Demo-Role');
+    if (role === 'editor') {
+      headers.set('X-Demo-Role', 'editor');
+    }
+    request.headers = headers;
+    return rawBaseQuery(request, api, extraOptions);
+  }
+
+  return rawBaseQuery(args, api, extraOptions);
+};
 
 export const apiSlice = createApi({
   reducerPath: 'api',
-  baseQuery: fetchBaseQuery({ baseUrl: API_BASE_URL }),
+  baseQuery: demoRoleBaseQuery,
   tagTypes: ['Resource', 'Request', 'Summary', 'Category'],
   endpoints: (builder) => ({
     getResources: builder.query<{ items: Resource[]; total: number }, string>({
@@ -61,16 +94,14 @@ export const apiSlice = createApi({
         url: `/resources/${id}`,
         method: 'PATCH',
         body: { ...body, expectedVersion },
-        headers: { 'X-Demo-Role': 'editor' },
       }),
       invalidatesTags: (_, __, { id }) => [{ type: 'Resource', id }, 'Resource', 'Summary'],
     }),
-    createResource: builder.mutation<Resource, Partial<Resource>>({
+    createResource: builder.mutation<Resource, CreateResourceInput>({
       query: (body) => ({
         url: '/resources',
         method: 'POST',
         body,
-        headers: { 'X-Demo-Role': 'editor' },
       }),
       invalidatesTags: ['Resource', 'Summary'],
     }),
@@ -78,7 +109,6 @@ export const apiSlice = createApi({
       query: (id) => ({
         url: `/resources/${id}`,
         method: 'DELETE',
-        headers: { 'X-Demo-Role': 'editor' },
       }),
       invalidatesTags: (_, __, id) => [
         { type: 'Resource', id },

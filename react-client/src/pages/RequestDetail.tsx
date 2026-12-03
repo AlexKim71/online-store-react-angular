@@ -5,12 +5,16 @@ import { StatusPanel } from '../shared/ui/StatusPanel';
 export function RequestDetail() {
   const { id } = useParams<{ id: string }>();
   const {
-    data: request,
+    currentData: request,
     isLoading,
     isError,
     refetch,
   } = useGetRequestByIdQuery(id || '', { skip: !id });
-  const { data: resource, isError: resourceError } = useGetResourceByIdQuery(
+  const {
+    currentData: resource,
+    isError: resourceError,
+    refetch: refetchResource,
+  } = useGetResourceByIdQuery(
     request?.resourceId || '',
     { skip: !request },
   );
@@ -32,7 +36,12 @@ export function RequestDetail() {
       <p>
         <strong>Товар:</strong>{' '}
         {resource ? <Link to={`/catalog/${resource.id}`}>{resource.title}</Link> : request.resourceId}
-        {resourceError && ' (не вдалося завантажити опис товару)'}
+        {resourceError && (
+          <span>
+            {' '}(не вдалося завантажити опис товару){' '}
+            <button type="button" onClick={() => refetchResource()}>Повторити</button>
+          </span>
+        )}
       </p>
       <p><strong>Кількість:</strong> {request.quantity} шт.</p>
       <p><strong>Ціна на момент створення:</strong> {(request.unitPriceMinor / 100).toFixed(2)} грн</p>

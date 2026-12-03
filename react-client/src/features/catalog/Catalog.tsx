@@ -60,11 +60,13 @@ export function Catalog() {
     sort: searchParams.get('sort') || 'priceAsc',
   }).toString();
 
-  const { data, isLoading, isFetching, isError, error, refetch } = useGetResourcesQuery(queryString);
+  const { currentData: data, isLoading, isFetching, isError, error, refetch } =
+    useGetResourcesQuery(queryString);
   const {
-    data: categories,
+    currentData: categories,
     isLoading: isCategoriesLoading,
     isError: isCategoriesError,
+    refetch: refetchCategories,
   } = useGetCategoriesQuery();
 
   const applyFilters = (event: FormEvent<HTMLFormElement>) => {
@@ -133,7 +135,7 @@ export function Catalog() {
               setSearchParams(next);
             }}
           >
-          <option value="">Всі категорії</option>
+          <option value="">Усі категорії</option>
           {categories?.items.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </label>
@@ -183,7 +185,14 @@ export function Catalog() {
       </form>
 
       {isCategoriesLoading && <StatusPanel kind="loading">Завантаження категорій…</StatusPanel>}
-      {isCategoriesError && <StatusPanel kind="error">Не вдалося завантажити категорії.</StatusPanel>}
+      {isCategoriesError && (
+        <StatusPanel
+          kind="error"
+          action={<button type="button" onClick={() => refetchCategories()}>Спробувати ще раз</button>}
+        >
+          Не вдалося завантажити категорії.
+        </StatusPanel>
+      )}
       {isFetching && !isLoading && <StatusPanel kind="loading">Оновлення результатів…</StatusPanel>}
       {isError && (
         <StatusPanel kind="error" action={<button onClick={() => refetch()}>Спробувати ще раз</button>}>
