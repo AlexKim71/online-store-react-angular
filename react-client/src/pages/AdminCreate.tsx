@@ -12,7 +12,7 @@ export function AdminCreate() {
 
   return (
     <section aria-labelledby="admin-create-title" className="admin-create">
-      <h1 id="admin-create-title">Создание ресурса</h1>
+      <h1 id="admin-create-title">Створення товару</h1>
       <ResourceForm mode="create" />
     </section>
   );

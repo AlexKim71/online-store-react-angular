@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { useSelector } from 'react-redux';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useBlocker } from 'react-router-dom';
 import {
   useArchiveResourceMutation,
   useCreateResourceMutation,
@@ -49,6 +49,17 @@ interface FieldErrors {
   form?: string;
 }
 
+type FocusableFieldKey = keyof Omit<FieldErrors, 'form'>;
+
+const FIELD_ORDER: FocusableFieldKey[] = [
+  'title',
+  'categoryId',
+  'price',
+  'stock',
+  'sku',
+  'brand',
+];
+
 export function ResourceForm({
   mode = 'create',
   resourceId,
@@ -58,18 +69,85 @@ export function ResourceForm({
   const navigate = useNavigate();
   const isEditor = useSelector(selectIsEditor);
 
-  const [title, setTitle] = useState(initialValues?.title ?? '');
-  const [categoryId, setCategoryId] = useState(initialValues?.categoryId ?? '');
-  const [price, setPrice] = useState(
-    initialValues?.price !== undefined ? String(initialValues.price) : '',
-  );
-  const [stock, setStock] = useState(
-    initialValues?.stock !== undefined ? String(initialValues.stock) : '',
-  );
-  const [sku, setSku] = useState(initialValues?.sku ?? '');
-  const [brand, setBrand] = useState(initialValues?.brand ?? '');
+  const initialTitle = initialValues?.title ?? '';
+  const initialCategoryId = initialValues?.categoryId ?? '';
+  const initialPrice =
+    initialValues?.price !== undefined ? String(initialValues.price) : '';
+  const initialStock =
+    initialValues?.stock !== undefined ? String(initialValues.stock) : '';
+  const initialSku = initialValues?.sku ?? '';
+  const initialBrand = initialValues?.brand ?? '';
+
+  const [title, setTitle] = useState(initialTitle);
+  const [categoryId, setCategoryId] = useState(initialCategoryId);
+  const [price, setPrice] = useState(initialPrice);
+  const [stock, setStock] = useState(initialStock);
+  const [sku, setSku] = useState(initialSku);
+  const [brand, setBrand] = useState(initialBrand);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [isSaved, setIsSaved] = useState(false);
+
+  const savedRef = useRef(false);
+
+  const titleRef = useRef<HTMLInputElement>(null);
+  const categoryIdRef = useRef<HTMLSelectElement>(null);
+  const priceRef = useRef<HTMLInputElement>(null);
+  const stockRef = useRef<HTMLInputElement>(null);
+  const skuRef = useRef<HTMLInputElement>(null);
+  const brandRef = useRef<HTMLInputElement>(null);
+
+  const fieldRefs: Record<FocusableFieldKey, { current: HTMLElement | null }> = {
+    title: titleRef,
+    categoryId: categoryIdRef,
+    price: priceRef,
+    stock: stockRef,
+    sku: skuRef,
+    brand: brandRef,
+  };
+
+  function focusFirstInvalidField(nextErrors: FieldErrors) {
+    const firstInvalidKey = FIELD_ORDER.find((key) => Boolean(nextErrors[key]));
+    if (firstInvalidKey) {
+      fieldRefs[firstInvalidKey].current?.focus();
+    }
+  }
+
+  const hasChanges =
+    title !== initialTitle ||
+    categoryId !== initialCategoryId ||
+    price !== initialPrice ||
+    stock !== initialStock ||
+    sku !== initialSku ||
+    brand !== initialBrand;
+
+  const isDirty = !isSaved && hasChanges;
+
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      !savedRef.current &&
+      isDirty &&
+      currentLocation.pathname !== nextLocation.pathname,
+  );
+
+  useEffect(() => {
+    if (blocker.state === 'blocked') {
+      if (window.confirm('Є незбережені зміни. Ви справді хочете залишити сторінку?')) {
+        blocker.proceed();
+      } else {
+        blocker.reset();
+      }
+    }
+  }, [blocker]);
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const handler = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [isDirty]);
 
   const {
     data: categoriesData,
@@ -173,6 +251,7 @@ export function ResourceForm({
     }
 
     setErrors(nextErrors);
+    focusFirstInvalidField(nextErrors);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -184,11 +263,14 @@ export function ResourceForm({
     const validationErrors = validate(priceMinor);
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
+      focusFirstInvalidField(validationErrors);
       return;
     }
 
     if (priceMinor === null) {
-      setErrors({ price: PRICE_ERROR_MESSAGE });
+      const nextErrors = { price: PRICE_ERROR_MESSAGE };
+      setErrors(nextErrors);
+      focusFirstInvalidField(nextErrors);
       return;
     }
 
@@ -215,7 +297,9 @@ export function ResourceForm({
         await createResource(payload).unwrap();
         setStatusMessage('Товар створено.');
       }
-      navigate(mode === 'edit' ? '/admin' : '/');
+      savedRef.current = true;
+      setIsSaved(true);
+      navigate('/admin');
     } catch (err) {
       applyApiError(err);
     }
@@ -229,8 +313,10 @@ export function ResourceForm({
 
     try {
       await archiveResource(resourceId).unwrap();
+      savedRef.current = true;
+      setIsSaved(true);
       setStatusMessage('Товар заархівовано.');
-      navigate('/');
+      navigate('/admin');
     } catch (err) {
       applyApiError(err);
     }
@@ -248,24 +334,34 @@ export function ResourceForm({
       <div>
         <label htmlFor="resource-title">Назва</label>
         <input
+          ref={titleRef}
           id="resource-title"
           name="title"
           type="text"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           disabled={isBusy}
+          aria-invalid={errors.title ? true : undefined}
+          aria-describedby={errors.title ? 'resource-title-error' : undefined}
         />
-        {errors.title && <p role="alert">{errors.title}</p>}
+        {errors.title && (
+          <p id="resource-title-error" role="alert">
+            {errors.title}
+          </p>
+        )}
       </div>
 
       <div>
         <label htmlFor="resource-category">Категорія</label>
         <select
+          ref={categoryIdRef}
           id="resource-category"
           name="categoryId"
           value={categoryId}
           onChange={(e) => setCategoryId(e.target.value)}
           disabled={isBusy}
+          aria-invalid={errors.categoryId ? true : undefined}
+          aria-describedby={errors.categoryId ? 'resource-category-error' : undefined}
         >
           <option value="">Оберіть категорію</option>
           {categories.map((cat) => (
@@ -274,7 +370,11 @@ export function ResourceForm({
             </option>
           ))}
         </select>
-        {errors.categoryId && <p role="alert">{errors.categoryId}</p>}
+        {errors.categoryId && (
+          <p id="resource-category-error" role="alert">
+            {errors.categoryId}
+          </p>
+        )}
       </div>
 
       {isCategoriesLoading && (
@@ -292,6 +392,7 @@ export function ResourceForm({
       <div>
         <label htmlFor="resource-price">Ціна (грн)</label>
         <input
+          ref={priceRef}
           id="resource-price"
           name="price"
           type="number"
@@ -301,13 +402,20 @@ export function ResourceForm({
           value={price}
           onChange={(e) => setPrice(e.target.value)}
           disabled={isBusy}
+          aria-invalid={errors.price ? true : undefined}
+          aria-describedby={errors.price ? 'resource-price-error' : undefined}
         />
-        {errors.price && <p role="alert">{errors.price}</p>}
+        {errors.price && (
+          <p id="resource-price-error" role="alert">
+            {errors.price}
+          </p>
+        )}
       </div>
 
       <div>
         <label htmlFor="resource-stock">Доступний залишок (шт)</label>
         <input
+          ref={stockRef}
           id="resource-stock"
           name="stock"
           type="number"
@@ -317,34 +425,54 @@ export function ResourceForm({
           value={stock}
           onChange={(e) => setStock(e.target.value)}
           disabled={isBusy}
+          aria-invalid={errors.stock ? true : undefined}
+          aria-describedby={errors.stock ? 'resource-stock-error' : undefined}
         />
-        {errors.stock && <p role="alert">{errors.stock}</p>}
+        {errors.stock && (
+          <p id="resource-stock-error" role="alert">
+            {errors.stock}
+          </p>
+        )}
       </div>
 
       <div>
         <label htmlFor="resource-sku">SKU (Артикул)</label>
         <input
+          ref={skuRef}
           id="resource-sku"
           name="sku"
           type="text"
           value={sku}
           onChange={(e) => setSku(e.target.value)}
           disabled={isBusy}
+          aria-invalid={errors.sku ? true : undefined}
+          aria-describedby={errors.sku ? 'resource-sku-error' : undefined}
         />
-        {errors.sku && <p role="alert">{errors.sku}</p>}
+        {errors.sku && (
+          <p id="resource-sku-error" role="alert">
+            {errors.sku}
+          </p>
+        )}
       </div>
 
       <div>
         <label htmlFor="resource-brand">Бренд</label>
         <input
+          ref={brandRef}
           id="resource-brand"
           name="brand"
           type="text"
           value={brand}
           onChange={(e) => setBrand(e.target.value)}
           disabled={isBusy}
+          aria-invalid={errors.brand ? true : undefined}
+          aria-describedby={errors.brand ? 'resource-brand-error' : undefined}
         />
-        {errors.brand && <p role="alert">{errors.brand}</p>}
+        {errors.brand && (
+          <p id="resource-brand-error" role="alert">
+            {errors.brand}
+          </p>
+        )}
       </div>
 
       {errors.form && (
